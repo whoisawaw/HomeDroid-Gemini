@@ -547,7 +547,7 @@
       margin: 0 auto;
       background-color: var(--bg-surface);
       border-radius: 28px;
-      padding: 10px 14px 10px 22px;
+      padding: 10px 14px 10px 10px;
       display: flex;
       align-items: flex-end;
       gap: 10px;
@@ -608,6 +608,141 @@
       font-size: 11.5px;
       color: var(--text-secondary);
       margin-top: 8px;
+    }
+
+    /* Attachments */
+    .attach-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 0.15s, color 0.15s;
+    }
+
+    .attach-btn:hover {
+      background-color: rgba(138, 180, 248, 0.18);
+      color: var(--accent-blue);
+    }
+
+    .attach-strip {
+      max-width: 780px;
+      margin: 0 auto 8px;
+      padding: 0 6px;
+      display: none;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .attach-strip.has { display: flex; }
+
+    .attach-chip {
+      position: relative;
+      width: 76px;
+      height: 76px;
+      border-radius: 14px;
+      overflow: hidden;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .attach-chip img,
+    .attach-chip video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .attach-chip.busy { opacity: 0.5; }
+
+    .attach-chip .badge {
+      position: absolute;
+      left: 4px;
+      bottom: 4px;
+      font-size: 10px;
+      background: rgba(0, 0, 0, 0.68);
+      color: #fff;
+      padding: 1px 6px;
+      border-radius: 8px;
+    }
+
+    .attach-chip .rm {
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(0, 0, 0, 0.68);
+      color: #fff;
+      cursor: pointer;
+      font-size: 14px;
+      line-height: 1;
+      padding: 0;
+    }
+
+    .attach-note {
+      max-width: 780px;
+      margin: 0 auto 6px;
+      padding: 0 12px;
+      font-size: 12.5px;
+      color: #f28b82;
+      display: none;
+    }
+
+    .attach-note.show { display: block; }
+
+    .composer-box.drop-active {
+      border-color: var(--accent-blue);
+      background-color: var(--bg-surface-hover);
+    }
+
+    .msg-media {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: flex-end;
+    }
+
+    .msg-media.has-text { margin-bottom: 8px; }
+
+    .msg-media img,
+    .msg-media video {
+      max-width: 260px;
+      max-height: 260px;
+      border-radius: 14px;
+      display: block;
+      background: #000;
+    }
+
+    .msg-media .media-missing {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      padding: 6px 10px;
+      border: 1px dashed var(--border-subtle);
+      border-radius: 10px;
+    }
+
+    .update-pill {
+      display: none;
+      align-items: center;
+      background-color: var(--accent-blue);
+      color: #131314;
+      border: none;
+      border-radius: 16px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      margin-right: 12px;
     }
 
     /* Settings Modal */
@@ -765,6 +900,13 @@
         </svg>
         <span id="themeLabel">Light theme</span>
       </button>
+      <button class="sidebar-footer-btn" id="updateCheckBtn">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="23 4 23 10 17 10"></polyline>
+          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+        </svg>
+        <span id="updateLabel">Check for updates</span>
+      </button>
       <button class="sidebar-footer-btn" id="openSettingsBtn">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="12" cy="12" r="3"></circle>
@@ -792,6 +934,7 @@
         </div>
       </div>
       <div class="topbar-right">
+        <button class="update-pill" id="updateBtn" type="button"></button>
         <div class="avatar" title="HomeDroid Local Node">G</div>
       </div>
     </header>
@@ -827,7 +970,15 @@
 
     <!-- Input Composer -->
     <div class="composer-wrapper">
-      <div class="composer-box">
+      <div class="attach-note" id="attachNote"></div>
+      <div class="attach-strip" id="attachStrip"></div>
+      <input type="file" id="fileInput" accept="image/*,video/*" multiple hidden />
+      <div class="composer-box" id="composerBox">
+        <button class="attach-btn" id="attachBtn" type="button" title="Attach photos or videos" aria-label="Attach photos or videos">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
+          </svg>
+        </button>
         <textarea id="promptInput" rows="1" placeholder="Enter a prompt here"></textarea>
         <button class="send-btn" id="sendBtn" disabled title="Send message" aria-label="Send">
           <svg id="sendIcon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
@@ -908,6 +1059,14 @@
     const sendBtn = document.getElementById('sendBtn');
     const sendIcon = document.getElementById('sendIcon');
     const stopIcon = document.getElementById('stopIcon');
+    const attachBtn = document.getElementById('attachBtn');
+    const fileInput = document.getElementById('fileInput');
+    const attachStrip = document.getElementById('attachStrip');
+    const attachNote = document.getElementById('attachNote');
+    const composerBox = document.getElementById('composerBox');
+    const updateBtn = document.getElementById('updateBtn');
+    const updateCheckBtn = document.getElementById('updateCheckBtn');
+    const updateLabel = document.getElementById('updateLabel');
 
     // Modal elements
     const settingsModal = document.getElementById('settingsModal');
@@ -1088,6 +1247,369 @@
       `;
     }
 
+    // ---------- Attachments (photos & videos) ----------
+    const MAX_IMAGE_DIM = 1600;                      // photos are downscaled to this
+    const MAX_DIRECT_VIDEO_BYTES = 15 * 1024 * 1024; // larger videos are sent as sampled frames
+    const MAX_VIDEO_BYTES = 500 * 1024 * 1024;       // hard cap for attaching
+    const VIDEO_FRAME_COUNT = 10;
+    const MAX_ATTACHMENTS = 6;
+
+    let pendingAttachments = [];      // { id, kind, name, mime, blob, url, busy }
+    let renderedMediaUrls = [];
+    const memMedia = new Map();       // fallback if IndexedDB is unavailable
+
+    const mediaDB = (() => {
+      let dbp = null;
+      function open() {
+        if (!dbp) {
+          dbp = new Promise((resolve, reject) => {
+            if (!window.indexedDB) return reject(new Error('IndexedDB unavailable'));
+            const r = indexedDB.open('hd_gemini_media_v1', 1);
+            r.onupgradeneeded = () => r.result.createObjectStore('media');
+            r.onsuccess = () => resolve(r.result);
+            r.onerror = () => reject(r.error);
+          });
+        }
+        return dbp;
+      }
+      async function tx(mode, fn) {
+        const db = await open();
+        return new Promise((resolve, reject) => {
+          const t = db.transaction('media', mode);
+          const req = fn(t.objectStore('media'));
+          t.oncomplete = () => resolve(req && req.result);
+          t.onerror = () => reject(t.error);
+          t.onabort = () => reject(t.error);
+        });
+      }
+      return {
+        put: (id, blob) => tx('readwrite', s => s.put(blob, id)),
+        get: (id) => tx('readonly', s => s.get(id)),
+        del: (id) => tx('readwrite', s => s.delete(id))
+      };
+    })();
+
+    async function saveMedia(id, blob) {
+      try { await mediaDB.put(id, blob); } catch (_) { memMedia.set(id, blob); }
+    }
+    async function getMedia(id) {
+      if (memMedia.has(id)) return memMedia.get(id);
+      try { return (await mediaDB.get(id)) || null; } catch (_) { return null; }
+    }
+    function deleteChatMedia(chat) {
+      (chat.messages || []).forEach(m => (m.attachments || []).forEach(a => {
+        memMedia.delete(a.id);
+        mediaDB.del(a.id).catch(() => {});
+      }));
+    }
+
+    const blobToDataURL = (blob) => new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(blob);
+    });
+
+    function formatBytes(n) {
+      if (n < 1024 * 1024) return Math.max(1, Math.round(n / 1024)) + ' KB';
+      return (n / (1024 * 1024)).toFixed(1) + ' MB';
+    }
+
+    let noteTimer = null;
+    function showAttachNote(msg) {
+      attachNote.textContent = msg;
+      attachNote.classList.add('show');
+      clearTimeout(noteTimer);
+      noteTimer = setTimeout(() => attachNote.classList.remove('show'), 5000);
+    }
+
+    function hasInput() {
+      return promptInput.value.trim().length > 0 || pendingAttachments.length > 0;
+    }
+
+    async function prepareImage(file) {
+      const url = URL.createObjectURL(file);
+      try {
+        const img = await new Promise((resolve, reject) => {
+          const i = new Image();
+          i.onload = () => resolve(i);
+          i.onerror = () => reject(new Error('this browser cannot read that image'));
+          i.src = url;
+        });
+        const w = img.naturalWidth, h = img.naturalHeight;
+        const scale = Math.min(1, MAX_IMAGE_DIM / Math.max(w, h));
+        if (scale === 1 && file.size <= 1.5 * 1024 * 1024 && /^image\/(jpeg|png|webp)$/.test(file.type)) {
+          return file;
+        }
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(w * scale));
+        c.height = Math.max(1, Math.round(h * scale));
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+        if (!blob) throw new Error('could not compress image');
+        return blob;
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+
+    async function videoFrames(blob, count = VIDEO_FRAME_COUNT) {
+      const url = URL.createObjectURL(blob);
+      const v = document.createElement('video');
+      v.muted = true;
+      v.playsInline = true;
+      v.preload = 'auto';
+      v.src = url;
+      try {
+        await new Promise((resolve, reject) => {
+          v.onloadedmetadata = resolve;
+          v.onerror = () => reject(new Error('this browser cannot decode that video'));
+        });
+        const dur = isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+        const scale = Math.min(1, 1024 / Math.max(v.videoWidth || 1, v.videoHeight || 1));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round((v.videoWidth || 640) * scale));
+        c.height = Math.max(1, Math.round((v.videoHeight || 360) * scale));
+        const ctx = c.getContext('2d');
+        const n = dur ? count : 1;
+        const frames = [];
+        for (let i = 0; i < n; i++) {
+          const t = dur ? (dur * (i + 0.5)) / n : 0.05;
+          await new Promise((resolve) => {
+            const timer = setTimeout(resolve, 6000);
+            v.onseeked = () => { clearTimeout(timer); resolve(); };
+            v.currentTime = t;
+          });
+          ctx.drawImage(v, 0, 0, c.width, c.height);
+          frames.push(c.toDataURL('image/jpeg', 0.8));
+        }
+        return { frames, duration: dur };
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+
+    function renderAttachStrip() {
+      attachStrip.innerHTML = '';
+      attachStrip.classList.toggle('has', pendingAttachments.length > 0);
+      pendingAttachments.forEach(att => {
+        const chip = document.createElement('div');
+        chip.className = 'attach-chip' + (att.busy ? ' busy' : '');
+        const media = att.url
+          ? (att.kind === 'video'
+              ? `<video src="${att.url}#t=0.1" muted playsinline preload="metadata"></video>`
+              : `<img src="${att.url}" alt="${escapeHtml(att.name)}">`)
+          : '';
+        chip.innerHTML = `${media}<span class="badge">${att.kind === 'video' ? 'Video' : 'Photo'}</span>` +
+          `<button class="rm" type="button" title="Remove" aria-label="Remove attachment">&times;</button>`;
+        chip.querySelector('.rm').addEventListener('click', () => {
+          if (att.url) URL.revokeObjectURL(att.url);
+          pendingAttachments = pendingAttachments.filter(a => a.id !== att.id);
+          renderAttachStrip();
+          autoResizeInput();
+        });
+        attachStrip.appendChild(chip);
+      });
+    }
+
+    async function addFiles(fileList) {
+      for (const file of Array.from(fileList)) {
+        const isImg = file.type.startsWith('image/');
+        const isVid = file.type.startsWith('video/');
+        if (!isImg && !isVid) {
+          showAttachNote(`"${file.name}" skipped: only photos and videos are supported.`);
+          continue;
+        }
+        if (pendingAttachments.length >= MAX_ATTACHMENTS) {
+          showAttachNote(`You can attach up to ${MAX_ATTACHMENTS} files per message.`);
+          break;
+        }
+        if (isVid && file.size > MAX_VIDEO_BYTES) {
+          showAttachNote(`"${file.name}" is ${formatBytes(file.size)}; videos over ${formatBytes(MAX_VIDEO_BYTES)} aren't supported.`);
+          continue;
+        }
+        const att = {
+          id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+          kind: isImg ? 'image' : 'video',
+          name: file.name || (isImg ? 'photo' : 'video'),
+          mime: file.type,
+          blob: file,
+          url: null,
+          busy: true
+        };
+        pendingAttachments.push(att);
+        renderAttachStrip();
+        autoResizeInput();
+        try {
+          if (isImg) {
+            att.blob = await prepareImage(file);
+            att.mime = att.blob.type || file.type;
+          }
+          att.url = URL.createObjectURL(att.blob);
+          att.busy = false;
+        } catch (err) {
+          pendingAttachments = pendingAttachments.filter(a => a.id !== att.id);
+          showAttachNote(`Couldn't attach "${att.name}": ${err.message}.`);
+        }
+        renderAttachStrip();
+        autoResizeInput();
+      }
+    }
+
+    attachBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files && fileInput.files.length) addFiles(fileInput.files);
+      fileInput.value = '';
+    });
+    promptInput.addEventListener('paste', (e) => {
+      const files = Array.from(e.clipboardData?.files || []).filter(f => /^(image|video)\//.test(f.type));
+      if (files.length) {
+        e.preventDefault();
+        addFiles(files);
+      }
+    });
+    document.addEventListener('dragover', (e) => {
+      if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+        e.preventDefault();
+        composerBox.classList.add('drop-active');
+      }
+    });
+    document.addEventListener('dragleave', (e) => {
+      if (!e.relatedTarget) composerBox.classList.remove('drop-active');
+    });
+    document.addEventListener('drop', (e) => {
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        e.preventDefault();
+        composerBox.classList.remove('drop-active');
+        addFiles(e.dataTransfer.files);
+      }
+    });
+
+    // Build the OpenAI-style message list, including media.
+    // videoMode: 'direct' sends small videos as-is; 'frames' sends sampled frames.
+    async function buildApiMessages(chat, videoMode) {
+      const out = [];
+      if (settings.systemPrompt) out.push({ role: 'system', content: settings.systemPrompt });
+      const msgs = chat.messages.slice(0, -1);
+      let lastVideoIdx = -1;
+      msgs.forEach((m, i) => {
+        if ((m.attachments || []).some(a => a.kind === 'video')) lastVideoIdx = i;
+      });
+      let usedDirectVideo = false;
+      let directBudget = MAX_DIRECT_VIDEO_BYTES;
+
+      for (let i = 0; i < msgs.length; i++) {
+        const m = msgs[i];
+        if (!m.attachments || !m.attachments.length) {
+          out.push({ role: m.role, content: m.content });
+          continue;
+        }
+        const parts = [];
+        if (m.content) parts.push({ type: 'text', text: m.content });
+        for (const a of m.attachments) {
+          const blob = await getMedia(a.id);
+          if (!blob) {
+            parts.push({ type: 'text', text: `[${a.kind} "${a.name}" is no longer available]` });
+          } else if (a.kind === 'image') {
+            parts.push({ type: 'image_url', image_url: { url: await blobToDataURL(blob) } });
+          } else if (i !== lastVideoIdx) {
+            parts.push({ type: 'text', text: `[Earlier video "${a.name}" omitted to keep the request small]` });
+          } else if (videoMode === 'direct' && blob.size <= directBudget) {
+            directBudget -= blob.size;
+            usedDirectVideo = true;
+            parts.push({ type: 'image_url', image_url: { url: await blobToDataURL(blob) } });
+          } else {
+            const { frames, duration } = await videoFrames(blob);
+            const len = duration ? `${Math.round(duration)}s` : 'unknown length';
+            parts.push({ type: 'text', text: `[Video "${a.name}" (${len}): the next ${frames.length} images are frames sampled evenly across the video, in order. Audio is not included.]` });
+            frames.forEach(u => parts.push({ type: 'image_url', image_url: { url: u } }));
+          }
+        }
+        if (!parts.length) parts.push({ type: 'text', text: '(attachment unavailable)' });
+        out.push({ role: m.role, content: parts });
+      }
+      return { messages: out, usedDirectVideo };
+    }
+
+    function userMediaHtml(msg) {
+      if (!msg.attachments || !msg.attachments.length) return '';
+      const items = msg.attachments.map(a => a.kind === 'video'
+        ? `<video data-media-id="${a.id}" controls playsinline preload="metadata"></video>`
+        : `<img data-media-id="${a.id}" alt="${escapeHtml(a.name)}">`).join('');
+      return `<div class="msg-media${msg.content ? ' has-text' : ''}">${items}</div>`;
+    }
+
+    function hydrateMedia(root) {
+      root.querySelectorAll('[data-media-id]').forEach(async (el) => {
+        const blob = await getMedia(el.getAttribute('data-media-id'));
+        if (!el.isConnected) return;
+        if (!blob) {
+          const span = document.createElement('span');
+          span.className = 'media-missing';
+          span.textContent = 'Attachment no longer available';
+          el.replaceWith(span);
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        renderedMediaUrls.push(url);
+        el.src = el.tagName === 'VIDEO' ? url + '#t=0.1' : url;
+      });
+    }
+
+    // ---------- Update checker ----------
+    function serverRoot() {
+      try { return new URL(settings.baseUrl, location.href).origin; } catch (_) { return location.origin; }
+    }
+    function authHeaders() {
+      return settings.apiKey ? { Authorization: `Bearer ${settings.apiKey}` } : {};
+    }
+
+    async function checkForUpdate(manual) {
+      updateLabel.textContent = 'Checking for updates...';
+      try {
+        const res = await fetch(`${serverRoot()}/update/check${manual ? '?force=1' : ''}`, { headers: authHeaders() });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        updateCheckBtn.title = `${data.repo} - latest ${data.latest_short}`;
+        if (data.up_to_date) {
+          updateLabel.textContent = 'Up to date';
+          updateBtn.style.display = 'none';
+        } else {
+          updateLabel.textContent = 'Update available';
+          updateBtn.textContent = `Update available (${data.latest_short})`;
+          updateBtn.title = data.latest_message || '';
+          updateBtn.style.display = 'inline-flex';
+        }
+      } catch (err) {
+        updateLabel.textContent = manual ? 'Update check failed' : 'Check for updates';
+        updateCheckBtn.title = err.message;
+      }
+    }
+
+    async function downloadUpdate() {
+      if (!confirm('Download the newest HomeDroid Gemini.html from GitHub?\n\nYour current file is kept as a .bak backup.')) return;
+      updateBtn.disabled = true;
+      updateBtn.textContent = 'Updating...';
+      try {
+        const res = await fetch(`${serverRoot()}/update/download`, { method: 'POST', headers: authHeaders() });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        updateBtn.textContent = 'Updated - reloading...';
+        setTimeout(() => location.reload(), 800);
+      } catch (err) {
+        updateBtn.disabled = false;
+        updateBtn.textContent = 'Update failed - retry';
+        updateBtn.title = err.message;
+      }
+    }
+
+    updateCheckBtn.addEventListener('click', () => checkForUpdate(true));
+    updateBtn.addEventListener('click', downloadUpdate);
+    setTimeout(() => checkForUpdate(false), 1500);
+
     // Chat State Management
     function saveChats() {
       localStorage.setItem(STORAGE_KEYS.CHATS, JSON.stringify(chats));
@@ -1110,6 +1632,7 @@
         div.addEventListener('click', (e) => {
           if (e.target.classList.contains('chat-delete')) {
             e.stopPropagation();
+            deleteChatMedia(chat);
             chats = chats.filter(c => c.id !== chat.id);
             if (currentChatId === chat.id) {
               currentChatId = null;
@@ -1142,13 +1665,16 @@
       welcomeScreen.style.display = 'none';
       chatContainer.style.display = 'flex';
       chatContainer.innerHTML = '';
+      renderedMediaUrls.forEach(u => URL.revokeObjectURL(u));
+      renderedMediaUrls = [];
 
       chat.messages.forEach((msg, idx) => {
         if (msg.role === 'user') {
           const row = document.createElement('div');
           row.className = 'msg-row user';
-          row.innerHTML = `<div class="msg-user-bubble">${escapeHtml(msg.content)}</div>`;
+          row.innerHTML = `<div class="msg-user-bubble">${userMediaHtml(msg)}${escapeHtml(msg.content || '')}</div>`;
           chatContainer.appendChild(row);
+          hydrateMedia(row);
         } else {
           const row = document.createElement('div');
           row.className = 'msg-row assistant';
@@ -1193,14 +1719,14 @@
     function autoResizeInput() {
       promptInput.style.height = 'auto';
       promptInput.style.height = Math.min(promptInput.scrollHeight, 180) + 'px';
-      sendBtn.disabled = !abortController && promptInput.value.trim().length === 0;
+      sendBtn.disabled = !abortController && !hasInput();
     }
 
     promptInput.addEventListener('input', autoResizeInput);
     promptInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
-        if (!abortController && promptInput.value.trim()) {
+        if (!abortController && hasInput()) {
           sendMessage();
         }
       }
@@ -1210,7 +1736,7 @@
       sendIcon.style.display = isStreaming ? 'none' : 'block';
       stopIcon.style.display = isStreaming ? 'block' : 'none';
       sendBtn.title = isStreaming ? 'Stop generating' : 'Send message';
-      sendBtn.disabled = !isStreaming && promptInput.value.trim().length === 0;
+      sendBtn.disabled = !isStreaming && !hasInput();
     }
 
     sendBtn.addEventListener('click', () => {
@@ -1223,20 +1749,34 @@
 
     async function sendMessage() {
       const text = promptInput.value.trim();
-      if (!text) return;
+      if (pendingAttachments.some(a => a.busy)) {
+        showAttachNote('Still processing attachments - try again in a moment.');
+        return;
+      }
+      const atts = pendingAttachments.slice();
+      if (!text && !atts.length) return;
 
       let chat = getActiveChat();
       if (!chat) {
+        const titleBase = text || (atts[0].kind === 'video' ? 'Video' : 'Photo');
         chat = {
           id: Date.now().toString(),
-          title: text.slice(0, 42) + (text.length > 42 ? '...' : ''),
+          title: titleBase.slice(0, 42) + (titleBase.length > 42 ? '...' : ''),
           messages: []
         };
         chats.unshift(chat);
         currentChatId = chat.id;
       }
 
-      chat.messages.push({ role: 'user', content: text });
+      for (const a of atts) await saveMedia(a.id, a.blob);
+      const userMsg = { role: 'user', content: text };
+      if (atts.length) {
+        userMsg.attachments = atts.map(a => ({ id: a.id, kind: a.kind, name: a.name, mime: a.mime }));
+      }
+      chat.messages.push(userMsg);
+      atts.forEach(a => { if (a.url) URL.revokeObjectURL(a.url); });
+      pendingAttachments = [];
+      renderAttachStrip();
       promptInput.value = '';
       autoResizeInput();
       saveChats();
@@ -1263,16 +1803,9 @@
       abortController = new AbortController();
       setStreamingState(true);
 
-      const apiMessages = [];
-      if (settings.systemPrompt) {
-        apiMessages.push({ role: 'system', content: settings.systemPrompt });
-      }
-      chat.messages.slice(0, -1).forEach(m => {
-        apiMessages.push({ role: m.role, content: m.content });
-      });
-
       try {
-        const response = await fetch(`${settings.baseUrl}/chat/completions`, {
+        let built = await buildApiMessages(chat, settings.videoMode || 'direct');
+        const doFetch = (msgs) => fetch(`${settings.baseUrl}/chat/completions`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -1280,11 +1813,24 @@
           },
           body: JSON.stringify({
             model: settings.model,
-            messages: apiMessages,
+            messages: msgs,
             stream: true
           }),
           signal: abortController.signal
         });
+
+        let response = await doFetch(built.messages);
+
+        // Some endpoints reject raw video; retry once using sampled frames.
+        if (!response.ok && built.usedDirectVideo && [400, 413, 415, 422, 500].includes(response.status)) {
+          mdEl.innerHTML = '<span style="color:var(--text-secondary)">Video not accepted directly - retrying with sampled frames...</span>';
+          built = await buildApiMessages(chat, 'frames');
+          response = await doFetch(built.messages);
+          if (response.ok) {
+            settings.videoMode = 'frames';
+            localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+          }
+        }
 
         if (!response.ok) {
           const errBody = await response.text();
