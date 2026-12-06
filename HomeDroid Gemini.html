@@ -1872,7 +1872,11 @@
         if (err.name === 'AbortError') {
           if (!assistantMsg.content) assistantMsg.content = '*Generation stopped.*';
         } else {
-          assistantMsg.content = `**Connection Error:** ${err.message}\n\nCheck that HomeDroid's AI server is running and verify the Base URL in **Settings**.`;
+          if (/^HTTP 503\b/.test(err.message)) {
+            assistantMsg.content = `**Error 503 - API traffic error**\n\nThe API is receiving too much traffic right now. This isn't a problem with your message or your setup - please **resend your message**.\n\n*Details: ${err.message}*`;
+          } else {
+            assistantMsg.content = `**Connection Error:** ${err.message}\n\nCheck that HomeDroid's AI server is running and verify the Base URL in **Settings**.`;
+          }
         }
       } finally {
         abortController = null;
