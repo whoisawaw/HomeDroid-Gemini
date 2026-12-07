@@ -745,6 +745,29 @@
       margin-right: 12px;
     }
 
+    /* Step status */
+    .step-status {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      color: var(--text-secondary);
+      font-size: 14.5px;
+    }
+
+    .step-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .step-badge {
+      font-size: 11.5px;
+      padding: 2px 8px;
+      border-radius: 10px;
+      background-color: var(--bg-surface-hover);
+      color: var(--accent-blue);
+      white-space: nowrap;
+    }
+
+    .step-time { font-variant-numeric: tabular-nums; opacity: 0.8; }
+    .step-hint { font-size: 12.5px; opacity: 0.75; }
+
     /* Settings Modal */
     .modal-backdrop {
       position: fixed;
@@ -789,6 +812,7 @@
     }
 
     .field input,
+    .field select,
     .field textarea {
       width: 100%;
       background-color: var(--bg-main);
@@ -802,6 +826,7 @@
     }
 
     .field input:focus,
+    .field select:focus,
     .field textarea:focus {
       border-color: var(--accent-blue);
     }
@@ -899,6 +924,14 @@
           <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
         </svg>
         <span id="themeLabel">Light theme</span>
+      </button>
+      <button class="sidebar-footer-btn" id="exportLogBtn" title="Download a .log file of this session for diagnosis">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <span>Export log</span>
       </button>
       <button class="sidebar-footer-btn" id="updateCheckBtn">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1006,12 +1039,25 @@
         <div class="inline-row">
           <input type="text" id="modelInput" placeholder="local-model" />
           <button type="button" class="btn-secondary" id="fetchModelsBtn">Detect</button>
+          <button type="button" class="btn-secondary" id="useLiveBtn" title="Fill in gemini-4-live">Gemini 4 Live</button>
         </div>
         <div class="status-text" id="modelStatus"></div>
       </div>
       <div class="field">
         <label for="apiKeyInput">API Key (optional for llama.cpp)</label>
         <input type="password" id="apiKeyInput" placeholder="sk-no-key-required" />
+      </div>
+      <div class="field">
+        <label><input type="checkbox" id="speakInput" style="width:auto;margin-right:8px;vertical-align:middle;"> Speak replies aloud (Gemini Live models only)</label>
+      </div>
+      <div class="field">
+        <label for="thinkingInput">Thinking level (gemini-4-live only; higher is slower but reasons more)</label>
+        <select id="thinkingInput">
+          <option value="">Minimal (fastest)</option>
+          <option value="LOW">Low</option>
+          <option value="MEDIUM">Medium</option>
+          <option value="HIGH">High</option>
+        </select>
       </div>
       <div class="field">
         <label for="systemPromptInput">System Prompt</label>
@@ -1033,8 +1079,10 @@
 
     const defaultSettings = {
       baseUrl: '/v1',
-      model: 'local-model',
+      model: 'gemini-4-live',
       apiKey: 'sk-no-key-required',
+      speak: false,
+      thinkingLevel: '',
       systemPrompt: 'You are a helpful, clear, and concise AI assistant.'
     };
 
@@ -1067,6 +1115,7 @@
     const updateBtn = document.getElementById('updateBtn');
     const updateCheckBtn = document.getElementById('updateCheckBtn');
     const updateLabel = document.getElementById('updateLabel');
+    const exportLogBtn = document.getElementById('exportLogBtn');
 
     // Modal elements
     const settingsModal = document.getElementById('settingsModal');
@@ -1078,6 +1127,9 @@
     const modelInput = document.getElementById('modelInput');
     const apiKeyInput = document.getElementById('apiKeyInput');
     const systemPromptInput = document.getElementById('systemPromptInput');
+    const speakInput = document.getElementById('speakInput');
+    const thinkingInput = document.getElementById('thinkingInput');
+    const useLiveBtn = document.getElementById('useLiveBtn');
     const modelStatus = document.getElementById('modelStatus');
 
     // Theme setup
@@ -1115,6 +1167,8 @@
       modelInput.value = settings.model;
       apiKeyInput.value = settings.apiKey;
       systemPromptInput.value = settings.systemPrompt;
+      speakInput.checked = !!settings.speak;
+      thinkingInput.value = settings.thinkingLevel || '';
       modelStatus.textContent = '';
       settingsModal.classList.add('open');
     }
@@ -1130,9 +1184,18 @@
       settings.model = modelInput.value.trim() || 'local-model';
       settings.apiKey = apiKeyInput.value.trim();
       settings.systemPrompt = systemPromptInput.value.trim();
+      settings.speak = speakInput.checked;
+      settings.thinkingLevel = thinkingInput.value;
+      if (!settings.speak) stopAudio();
       localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
       activeModelPill.textContent = settings.model;
+      logEvent('INFO', `settings saved: baseUrl=${settings.baseUrl} model=${settings.model} apiKey=${settings.apiKey ? 'set' : 'empty'}`);
       settingsModal.classList.remove('open');
+    });
+
+    useLiveBtn.addEventListener('click', () => {
+      modelInput.value = 'gemini-4-live';
+      modelStatus.textContent = 'Gemini 4 Live selected. Save to apply.';
     });
 
     fetchModelsBtn.addEventListener('click', async () => {
@@ -1247,6 +1310,71 @@
       `;
     }
 
+    // ---------- Session log (exported with the "Export log" button) ----------
+    // Records timings, sizes, statuses and errors. Message text and the API key are NOT logged.
+    const LOG_KEY = 'hd_gemini_session_log_v1';
+    const LOG_MAX_ENTRIES = 3000;
+    let sessionLog = [];
+    try { sessionLog = JSON.parse(sessionStorage.getItem(LOG_KEY) || '[]'); } catch (_) { sessionLog = []; }
+    let logSaveTimer = null;
+
+    function logEvent(level, msg) {
+      sessionLog.push({ t: Date.now(), l: level, m: String(msg) });
+      if (sessionLog.length > LOG_MAX_ENTRIES) sessionLog.splice(0, sessionLog.length - LOG_MAX_ENTRIES);
+      clearTimeout(logSaveTimer);
+      logSaveTimer = setTimeout(() => {
+        try { sessionStorage.setItem(LOG_KEY, JSON.stringify(sessionLog)); } catch (_) {}
+      }, 400);
+    }
+
+    function buildLogText() {
+      const conn = navigator.connection || {};
+      const first = sessionLog.length ? sessionLog[0].t : Date.now();
+      const head = [
+        '=== HomeDroid Gemini session log ===',
+        `Exported:    ${new Date().toISOString()}`,
+        `Page:        ${location.protocol}//${location.host}${location.pathname}`,
+        `User agent:  ${navigator.userAgent}`,
+        `Online:      ${navigator.onLine}   Language: ${navigator.language}   Timezone: ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
+        `Connection:  type=${conn.effectiveType || '?'} downlink=${conn.downlink ?? '?'}Mbps rtt=${conn.rtt ?? '?'}ms saveData=${conn.saveData ?? '?'}`,
+        `Screen:      ${screen.width}x${screen.height} @${window.devicePixelRatio}x`,
+        `Base URL:    ${settings.baseUrl}`,
+        `Model:       ${settings.model}`,
+        `API key:     ${settings.apiKey ? '(set, hidden)' : '(empty)'}`,
+        `Video mode:  ${settings.videoMode || 'direct'}`,
+        `Chats saved: ${chats.length}`,
+        '',
+        'Message text is not included - only sizes, timings, statuses and errors.',
+        '====================================',
+        ''
+      ];
+      const lines = sessionLog.map(e =>
+        `${new Date(e.t).toISOString()} [+${((e.t - first) / 1000).toFixed(3)}s] ${e.l.padEnd(5)} ${e.m}`);
+      return head.concat(lines).join('\n') + '\n';
+    }
+
+    function exportLog() {
+      logEvent('INFO', 'log exported');
+      const d = new Date();
+      const p = (n) => String(n).padStart(2, '0');
+      const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+      const blob = new Blob([buildLogText()], { type: 'text/plain' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `homedroid-gemini-${stamp}.log`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }
+
+    exportLogBtn.addEventListener('click', exportLog);
+    window.addEventListener('error', (e) => logEvent('ERROR', `window error: ${e.message} at ${e.filename}:${e.lineno}:${e.colno}`));
+    window.addEventListener('unhandledrejection', (e) => logEvent('ERROR', `unhandled rejection: ${e.reason && e.reason.message ? e.reason.message : e.reason}`));
+    window.addEventListener('online', () => logEvent('INFO', 'browser went ONLINE'));
+    window.addEventListener('offline', () => logEvent('WARN', 'browser went OFFLINE'));
+    document.addEventListener('visibilitychange', () => logEvent('INFO', `page ${document.hidden ? 'hidden (backgrounded)' : 'visible again'}`));
+
     // ---------- Attachments (photos & videos) ----------
     const MAX_IMAGE_DIM = 1600;                      // photos are downscaled to this
     const MAX_DIRECT_VIDEO_BYTES = 15 * 1024 * 1024; // larger videos are sent as sampled frames
@@ -1356,7 +1484,7 @@
       }
     }
 
-    async function videoFrames(blob, count = VIDEO_FRAME_COUNT) {
+    async function videoFrames(blob, count = VIDEO_FRAME_COUNT, onProgress) {
       const url = URL.createObjectURL(blob);
       const v = document.createElement('video');
       v.muted = true;
@@ -1385,6 +1513,7 @@
           });
           ctx.drawImage(v, 0, 0, c.width, c.height);
           frames.push(c.toDataURL('image/jpeg', 0.8));
+          if (onProgress) onProgress(i + 1, n);
         }
         return { frames, duration: dur };
       } finally {
@@ -1450,8 +1579,10 @@
           }
           att.url = URL.createObjectURL(att.blob);
           att.busy = false;
+          logEvent('INFO', `attached ${att.kind} type=${att.mime} original=${formatBytes(file.size)} sendable=${formatBytes(att.blob.size)}`);
         } catch (err) {
           pendingAttachments = pendingAttachments.filter(a => a.id !== att.id);
+          logEvent('ERROR', `attach failed (${att.kind}, ${file.type}, ${formatBytes(file.size)}): ${err.message}`);
           showAttachNote(`Couldn't attach "${att.name}": ${err.message}.`);
         }
         renderAttachStrip();
@@ -1488,12 +1619,61 @@
       }
     });
 
+    // ---------- Gemini Live helpers ----------
+    const isLiveModel = (m) => /live/i.test(m || '');
+
+    // Live models answer in audio. The server sends it as 24 kHz 16-bit mono PCM chunks.
+    let audioCtx = null, audioNextTime = 0, audioSources = [];
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        audioCtx = new AC();
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+    function playPcmChunk(b64) {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const bin = atob(b64);
+      const n = bin.length >> 1;
+      if (!n) return;
+      const f32 = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+        if (v & 0x8000) v -= 0x10000;
+        f32[i] = v / 32768;
+      }
+      const buf = ctx.createBuffer(1, n, 24000);
+      buf.copyToChannel(f32, 0);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      const now = ctx.currentTime;
+      if (audioNextTime < now + 0.05) audioNextTime = now + 0.05;
+      src.start(audioNextTime);
+      audioNextTime += buf.duration;
+      audioSources.push(src);
+      src.onended = () => { audioSources = audioSources.filter(s => s !== src); };
+    }
+    function stopAudio() {
+      audioSources.forEach(s => { try { s.stop(); } catch (_) {} });
+      audioSources = [];
+      audioNextTime = 0;
+    }
+
+    // Error / status messages the page itself wrote into a chat must not be sent back to the model as history.
+    const NOISE_RE = /^(\*\*Connection Error:\*\*|\*\*Error 5\d\d|\*\*Rate limit|\*\*Gemini Live error|\*Generation stopped\.\*|\*The server returned an empty reply)/;
+    const isNoiseMsg = (m) => !!m && m.role === 'assistant' && (m.isError || NOISE_RE.test(m.content || ''));
+    const stripCutNote = (s) => (s || '').replace(/\n\n\*Reply cut off[^\n]*\*$/, '');
+
     // Build the OpenAI-style message list, including media.
     // videoMode: 'direct' sends small videos as-is; 'frames' sends sampled frames.
-    async function buildApiMessages(chat, videoMode) {
+    async function buildApiMessages(chat, videoMode, onStatus = () => {}) {
       const out = [];
       if (settings.systemPrompt) out.push({ role: 'system', content: settings.systemPrompt });
-      const msgs = chat.messages.slice(0, -1);
+      const msgs = chat.messages.slice(0, -1).filter(m => !isNoiseMsg(m));
       let lastVideoIdx = -1;
       msgs.forEach((m, i) => {
         if ((m.attachments || []).some(a => a.kind === 'video')) lastVideoIdx = i;
@@ -1504,7 +1684,7 @@
       for (let i = 0; i < msgs.length; i++) {
         const m = msgs[i];
         if (!m.attachments || !m.attachments.length) {
-          out.push({ role: m.role, content: m.content });
+          out.push({ role: m.role, content: m.role === 'assistant' ? stripCutNote(m.content) : m.content });
           continue;
         }
         const parts = [];
@@ -1514,15 +1694,18 @@
           if (!blob) {
             parts.push({ type: 'text', text: `[${a.kind} "${a.name}" is no longer available]` });
           } else if (a.kind === 'image') {
+            onStatus(`Encoding photo "${a.name}" (${formatBytes(blob.size)})`);
             parts.push({ type: 'image_url', image_url: { url: await blobToDataURL(blob) } });
           } else if (i !== lastVideoIdx) {
             parts.push({ type: 'text', text: `[Earlier video "${a.name}" omitted to keep the request small]` });
           } else if (videoMode === 'direct' && blob.size <= directBudget) {
             directBudget -= blob.size;
             usedDirectVideo = true;
+            onStatus(`Encoding video "${a.name}" (${formatBytes(blob.size)})`);
             parts.push({ type: 'image_url', image_url: { url: await blobToDataURL(blob) } });
           } else {
-            const { frames, duration } = await videoFrames(blob);
+            onStatus(`Sampling frames from video "${a.name}"`);
+            const { frames, duration } = await videoFrames(blob, VIDEO_FRAME_COUNT, (i, n) => onStatus(`Sampling frames from video "${a.name}" (${i} of ${n})`));
             const len = duration ? `${Math.round(duration)}s` : 'unknown length';
             parts.push({ type: 'text', text: `[Video "${a.name}" (${len}): the next ${frames.length} images are frames sampled evenly across the video, in order. Audio is not included.]` });
             frames.forEach(u => parts.push({ type: 'image_url', image_url: { url: u } }));
@@ -1574,6 +1757,7 @@
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
         updateCheckBtn.title = `${data.repo} - latest ${data.latest_short}`;
+        logEvent('INFO', `update check: up_to_date=${data.up_to_date} latest=${data.latest_short}`);
         if (data.up_to_date) {
           updateLabel.textContent = 'Up to date';
           updateBtn.style.display = 'none';
@@ -1584,6 +1768,7 @@
           updateBtn.style.display = 'inline-flex';
         }
       } catch (err) {
+        logEvent('WARN', `update check failed: ${err.message}`);
         updateLabel.textContent = manual ? 'Update check failed' : 'Check for updates';
         updateCheckBtn.title = err.message;
       }
@@ -1755,6 +1940,8 @@
       }
       const atts = pendingAttachments.slice();
       if (!text && !atts.length) return;
+      const isLive = isLiveModel(settings.model);
+      if (isLive && settings.speak) { stopAudio(); ensureAudio(); } // must run inside the click/keypress
 
       let chat = getActiveChat();
       if (!chat) {
@@ -1791,7 +1978,7 @@
       row.innerHTML = `
         <div class="sparkle-avatar spinning">${sparkleSvg()}</div>
         <div class="msg-assistant-body">
-          <div class="md-content"><span style="color:var(--text-secondary)">Thinking...</span></div>
+          <div class="md-content"><span style="color:var(--text-secondary)">Starting...</span></div>
         </div>
       `;
       chatContainer.appendChild(row);
@@ -1803,29 +1990,74 @@
       abortController = new AbortController();
       setStreamingState(true);
 
+      // ----- live step display + session log for this request -----
+      const reqId = (window.__hdReqCounter = (window.__hdReqCounter || 0) + 1);
+      const tStart = performance.now();
+      const since = () => ((performance.now() - tStart) / 1000).toFixed(2) + 's';
+      let stepTimer = null, stepStart = 0, stepNum = 1, stepText = '';
+      const STEP_TOTAL = 4;
+
+      function paintStep() {
+        const sec = Math.floor((performance.now() - stepStart) / 1000);
+        const total = Math.floor((performance.now() - tStart) / 1000);
+        let hint = '';
+        if (stepNum === 2 && sec >= 15) hint = 'The server or Gemini is slow to answer. Large attachments or a busy API can cause this.';
+        else if (stepNum === 3 && sec >= 15) hint = 'Connected - Gemini is taking a while to start its reply.';
+        mdEl.innerHTML = `<div class="step-status"><div class="step-line">` +
+          `<span class="step-badge">Step ${stepNum} of ${STEP_TOTAL}</span>` +
+          `<span>${escapeHtml(stepText)}...</span>` +
+          `<span class="step-time">${sec}s${total > sec ? ` (${total}s total)` : ''}</span></div>` +
+          (hint ? `<div class="step-hint">${escapeHtml(hint)}</div>` : '') + `</div>`;
+      }
+      function showStep(n, text) {
+        stepNum = n; stepText = text; stepStart = performance.now();
+        logEvent('INFO', `req#${reqId} +${since()} step ${n}/${STEP_TOTAL}: ${text}`);
+        paintStep();
+        if (!stepTimer) stepTimer = setInterval(paintStep, 1000);
+      }
+      function stopStepTimer() {
+        if (stepTimer) { clearInterval(stepTimer); stepTimer = null; }
+      }
+
+      logEvent('INFO', `req#${reqId} start: chat=${chat.id} history=${chat.messages.length - 1} msgs, text=${text.length} chars, attachments=${atts.length ? atts.map(a => `${a.kind}:${a.mime}:${formatBytes(a.blob.size)}`).join(', ') : 'none'}`);
+
       try {
-        let built = await buildApiMessages(chat, settings.videoMode || 'direct');
-        const doFetch = (msgs) => fetch(`${settings.baseUrl}/chat/completions`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(settings.apiKey ? { Authorization: `Bearer ${settings.apiKey}` } : {})
-          },
-          body: JSON.stringify({
+        showStep(1, atts.length ? 'Preparing your message and attachments' : 'Preparing your message');
+        let built = await buildApiMessages(chat, isLive ? 'frames' : (settings.videoMode || 'direct'), (t) => showStep(1, t));
+        const target = `${settings.baseUrl}/chat/completions`;
+        let lastBodyBytes = 0;
+        const doFetch = (msgs) => {
+          const bodyStr = JSON.stringify({
             model: settings.model,
             messages: msgs,
-            stream: true
-          }),
-          signal: abortController.signal
-        });
+            stream: true,
+            ...(isLive ? { live: { audio: !!settings.speak, ...(settings.thinkingLevel ? { thinking_level: settings.thinkingLevel } : {}) } } : {})
+          });
+          lastBodyBytes = bodyStr.length;
+          logEvent('INFO', `req#${reqId} +${since()} POST ${target} body=${formatBytes(lastBodyBytes)} messages=${msgs.length} directVideo=${built.usedDirectVideo}`);
+          return fetch(target, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(settings.apiKey ? { Authorization: `Bearer ${settings.apiKey}` } : {})
+            },
+            body: bodyStr,
+            signal: abortController.signal
+          });
+        };
 
+        showStep(2, isLive ? 'Opening a Live session and sending your message' : 'Sending your request and waiting for the server');
         let response = await doFetch(built.messages);
+        logEvent('INFO', `req#${reqId} +${since()} response headers: status=${response.status} content-type=${response.headers.get('content-type')}`);
 
         // Some endpoints reject raw video; retry once using sampled frames.
         if (!response.ok && built.usedDirectVideo && [400, 413, 415, 422, 500].includes(response.status)) {
-          mdEl.innerHTML = '<span style="color:var(--text-secondary)">Video not accepted directly - retrying with sampled frames...</span>';
-          built = await buildApiMessages(chat, 'frames');
+          logEvent('WARN', `req#${reqId} +${since()} video rejected with status ${response.status}; retrying with sampled frames`);
+          showStep(1, 'Video not accepted directly - preparing sampled frames');
+          built = await buildApiMessages(chat, 'frames', (t) => showStep(1, t));
+          showStep(2, 'Re-sending request with sampled frames');
           response = await doFetch(built.messages);
+          logEvent('INFO', `req#${reqId} +${since()} response headers (frames retry): status=${response.status}`);
           if (response.ok) {
             settings.videoMode = 'frames';
             localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
@@ -1834,7 +2066,8 @@
 
         // 503 = API traffic error: retry up to 2 more times, waiting 3s before each.
         for (let attempt = 1; attempt <= 2 && response.status === 503; attempt++) {
-          mdEl.innerHTML = `<span style="color:var(--text-secondary)">API is busy (503) - retrying in 3s (retry ${attempt} of 2)...</span>`;
+          logEvent('WARN', `req#${reqId} +${since()} 503 from API (retry ${attempt} of 2 in 3s)`);
+          showStep(2, `API is busy (503) - retrying in 3s (retry ${attempt} of 2)`);
           await new Promise((resolve, reject) => {
             const timer = setTimeout(resolve, 3000);
             abortController.signal.addEventListener('abort', () => {
@@ -1842,17 +2075,23 @@
               reject(new DOMException('Aborted', 'AbortError'));
             }, { once: true });
           });
+          showStep(2, `Re-sending request (retry ${attempt} of 2)`);
           response = await doFetch(built.messages);
+          logEvent('INFO', `req#${reqId} +${since()} response headers (retry ${attempt}): status=${response.status}`);
         }
 
         if (!response.ok) {
           const errBody = await response.text();
+          logEvent('ERROR', `req#${reqId} +${since()} HTTP ${response.status}: ${errBody.slice(0, 500)}`);
           throw new Error(`HTTP ${response.status}: ${errBody || response.statusText}`);
         }
 
+        showStep(3, isLive ? 'Live session ready - waiting for the first words of the reply' : 'Server connected - waiting for the first words of the reply');
         const reader = response.body.getReader();
         const decoder = new TextDecoder('utf-8');
         let buffer = '';
+        let firstToken = true;
+        let chunkCount = 0;
 
         while (true) {
           const { done, value } = await reader.read();
@@ -1868,30 +2107,66 @@
             const payload = trimmed.slice(5).trim();
             if (payload === '[DONE]') break;
 
-            try {
-              const json = JSON.parse(payload);
-              const delta = json.choices?.[0]?.delta?.content || '';
-              if (delta) {
-                assistantMsg.content += delta;
-                mdEl.innerHTML = renderMarkdown(assistantMsg.content);
-                chatScroll.scrollTop = chatScroll.scrollHeight;
+            let json;
+            try { json = JSON.parse(payload); } catch (_) { continue; } // ignore partial JSON frames
+            if (json.error) {
+              throw new Error(`Live error: ${json.error.message || JSON.stringify(json.error)}`);
+            }
+            const d = json.choices?.[0]?.delta || {};
+            if (d.audio?.data && settings.speak) playPcmChunk(d.audio.data);
+            const delta = d.content || '';
+            if (delta) {
+              chunkCount++;
+              if (firstToken) {
+                firstToken = false;
+                stopStepTimer();
+                logEvent('INFO', `req#${reqId} +${since()} step 4/${STEP_TOTAL}: receiving reply (first words arrived)`);
               }
-            } catch (_) {
-              // Ignore partial JSON frames
+              assistantMsg.content += delta;
+              mdEl.innerHTML = renderMarkdown(assistantMsg.content);
+              chatScroll.scrollTop = chatScroll.scrollHeight;
             }
           }
         }
+        logEvent('INFO', `req#${reqId} +${since()} done: ${chunkCount} chunks, ${assistantMsg.content.length} chars`);
+        if (!assistantMsg.content) {
+          logEvent('WARN', `req#${reqId} reply was empty`);
+          assistantMsg.content = '*The server returned an empty reply. Try again, or export the log (sidebar) to see what happened.*';
+        }
       } catch (err) {
         if (err.name === 'AbortError') {
-          if (!assistantMsg.content) assistantMsg.content = '*Generation stopped.*';
+          logEvent('WARN', `req#${reqId} +${since()} stopped by user`);
+          stopAudio();
+          if (!assistantMsg.content) { assistantMsg.content = '*Generation stopped.*'; assistantMsg.isError = true; }
         } else {
-          if (/^HTTP 503\b/.test(err.message)) {
+          logEvent('ERROR', `req#${reqId} +${since()} ${err.name}: ${err.message}`);
+          stopAudio();
+          if (assistantMsg.content && /^Live error:/.test(err.message)) {
+            // keep what already arrived and note that the reply was cut short
+            assistantMsg.content += `\n\n*Reply cut off - ${err.message.replace(/^Live error:\s*/, '')}*`;
+          } else {
+          assistantMsg.isError = true;
+          if (/^Live error:/.test(err.message)) {
+            assistantMsg.content = `**Gemini Live error:** ${err.message.replace(/^Live error:\s*/, '')}`;
+          } else if (/^HTTP 429\b/.test(err.message)) {
+            assistantMsg.content = `**Rate limit reached (429)**\n\nGoogle says a usage limit was hit (on the free tier that is requests per minute or per day, or tokens per minute). Wait a bit and resend, switch to another model in **Settings**, or turn on billing for a higher limit.\n\n*Details: ${err.message}*`;
+          } else if (/^HTTP 503\b/.test(err.message)) {
             assistantMsg.content = `**Error 503 - API traffic error**\n\nThe API is receiving too much traffic right now. This isn't a problem with your message or your setup - please **resend your message**.\n\n*Details: ${err.message}*`;
           } else {
-            assistantMsg.content = `**Connection Error:** ${err.message}\n\nCheck that HomeDroid's AI server is running and verify the Base URL in **Settings**.`;
+            let target = settings.baseUrl + '/chat/completions';
+            try { target = new URL(target, location.href).href; } catch (_) {}
+            let hint = `Check that HomeDroid's AI server is running and verify the Base URL in **Settings**.`;
+            if (!/^https?:$/.test(location.protocol) && !/^https?:\/\//i.test(settings.baseUrl)) {
+              hint = `This page was opened as a **local file** (${location.protocol}//...), so a relative Base URL like \`${settings.baseUrl}\` can't work. Either set the Base URL in **Settings** to the full address (for example \`https://your-tunnel-address/v1\`), or open the page from your server's address instead of the saved file.`;
+            } else if (/failed to fetch|networkerror|load failed/i.test(err.message)) {
+              hint = `The browser couldn't get a response. Possible causes: the server or tunnel isn't running, the address is wrong, or a Cloudflare error page (502/1033) was returned. Try opening \`${new URL('/health', target).href}\` in a new tab - it should show \`{"ok": true...}\`.`;
+            }
+            assistantMsg.content = `**Connection Error:** ${err.message}\n\nTried to reach: \`${target}\`\n\n${hint}`;
+          }
           }
         }
       } finally {
+        stopStepTimer();
         abortController = null;
         avatarEl.classList.remove('spinning');
         setStreamingState(false);
@@ -1901,6 +2176,7 @@
     }
 
     // Init
+    logEvent('INFO', `page loaded: ${location.protocol}//${location.host}${location.pathname} baseUrl=${settings.baseUrl} model=${settings.model} online=${navigator.onLine}`);
     renderChatList();
     renderMessages();
   </script>
