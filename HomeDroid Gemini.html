@@ -890,6 +890,11 @@
         max-width: 88%;
       }
     }
+    .modal.wide { max-width: 520px; max-height: 90vh; overflow-y: auto; }
+    .notice-list { margin: 0 0 14px 18px; font-size: 13.5px; line-height: 1.5; color: var(--text-secondary); }
+    .notice-list li { margin-bottom: 8px; }
+    .notice-list strong { color: var(--text-primary); font-weight: 600; }
+    .linklike { background: none; border: none; padding: 0; font: inherit; color: var(--accent-blue); text-decoration: underline; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -1022,14 +1027,35 @@
           </svg>
         </button>
       </div>
-      <div class="disclaimer">Connected to local OpenAI-compatible endpoint. Verify important outputs.</div>
+      <div class="disclaimer">Unofficial student project, not district-approved. Don't enter personal info, passwords, IDs, grades, schoolwork or private media. <button type="button" class="linklike" id="noticeLink">Read notice</button></div>
     </div>
   </main>
+
+  <!-- Notice Modal -->
+  <div class="modal-backdrop" id="noticeModal">
+    <div class="modal wide" role="dialog" aria-labelledby="noticeTitle">
+      <h2 id="noticeTitle">Before you use this</h2>
+      <ul class="notice-list">
+        <li><strong>Unofficial student project.</strong> This is not approved, endorsed or run by any school district.</li>
+        <li><strong>Don't enter sensitive or private information:</strong> no personal info, passwords, student IDs, grades, schoolwork, or private photos and videos.</li>
+        <li><strong>Where your data goes.</strong> What you type and attach is sent from this page through an ngrok tunnel to a small server, which relays it to Google's Gemini and streams the answer back. ngrok and Google handle data under their own terms and may keep it. The server is built not to save prompts, attachments or replies.</li>
+        <li><strong>Your chats stay in this browser.</strong> Chat history and attachments are stored only on this device, in this browser profile, where anyone using it can see them. Delete a chat with the &times; next to it.</li>
+        <li><strong>Export log</strong> contains only timings, sizes, status codes and errors, plus basic browser and device details. It never includes your prompts, replies, photos or videos, or your access key.</li>
+      </ul>
+      <div class="modal-footer">
+        <button type="button" class="btn-primary" id="noticeAckBtn">I understand</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Settings Modal -->
   <div class="modal-backdrop" id="settingsModal">
     <div class="modal">
       <h2>Settings</h2>
+      <div class="field">
+        <label for="accessKeyInput">Access key (given to you by the project owner)</label>
+        <input type="password" id="accessKeyInput" autocomplete="off" spellcheck="false" />
+      </div>
       <div class="field">
         <label><input type="checkbox" id="speakInput" style="width:auto;margin-right:8px;vertical-align:middle;"> Speak replies aloud (Gemini Live models only)</label>
       </div>
@@ -1063,12 +1089,11 @@
     // Locked connection details - not configurable in the UI.
     const BASE_URL = 'https://oncoming-pessimist-reverence.ngrok-free.dev/v1';
     const MODEL = 'gemini-4-live';
-    const ACCESS_TOKEN = ''; // only needed if the server has ACCESS_TOKEN set; put the same value here
 
     const defaultSettings = {
       baseUrl: BASE_URL,
       model: MODEL,
-      apiKey: ACCESS_TOKEN,
+      apiKey: '',
       speak: false,
       thinkingLevel: '',
       systemPrompt: 'You are a helpful, clear, and concise AI assistant.'
@@ -1076,7 +1101,7 @@
 
     let savedSettings = {};
     try { savedSettings = JSON.parse(localStorage.getItem(STORAGE_KEYS.SETTINGS) || '{}') || {}; } catch (_) {}
-    let settings = { ...defaultSettings, ...savedSettings, baseUrl: BASE_URL, model: MODEL, apiKey: ACCESS_TOKEN };
+    let settings = { ...defaultSettings, ...savedSettings, baseUrl: BASE_URL, model: MODEL, apiKey: typeof savedSettings.apiKey === 'string' ? savedSettings.apiKey : '' };
     let chats = JSON.parse(localStorage.getItem(STORAGE_KEYS.CHATS) || '[]');
     let currentChatId = null;
     let abortController = null;
@@ -1115,6 +1140,10 @@
     const systemPromptInput = document.getElementById('systemPromptInput');
     const speakInput = document.getElementById('speakInput');
     const thinkingInput = document.getElementById('thinkingInput');
+    const accessKeyInput = document.getElementById('accessKeyInput');
+    const noticeModal = document.getElementById('noticeModal');
+    const noticeAckBtn = document.getElementById('noticeAckBtn');
+    const noticeLink = document.getElementById('noticeLink');
 
     // Theme setup
     function applyTheme(theme) {
@@ -1148,6 +1177,7 @@
     // Settings Modal
     function openSettings() {
       systemPromptInput.value = settings.systemPrompt;
+      accessKeyInput.value = settings.apiKey || '';
       speakInput.checked = !!settings.speak;
       thinkingInput.value = settings.thinkingLevel || '';
       settingsModal.classList.add('open');
@@ -1161,11 +1191,13 @@
 
     saveSettingsBtn.addEventListener('click', () => {
       settings.systemPrompt = systemPromptInput.value.trim();
+      settings.apiKey = accessKeyInput.value.trim();
       settings.speak = speakInput.checked;
       settings.thinkingLevel = thinkingInput.value;
       if (!settings.speak) stopAudio();
       localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
       logEvent('INFO', 'settings saved');
+      if (settings.apiKey) checkForUpdate(false);
       settingsModal.classList.remove('open');
     });
 
@@ -1176,7 +1208,9 @@
       return str
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
     function renderMarkdown(md) {
@@ -1231,7 +1265,7 @@
       if (inList) html += '</ul>';
 
       codeBlocks.forEach((block, i) => {
-        html = html.replace(`@@CODEBLOCK_${i}@@`, block);
+        html = html.replace(`@@CODEBLOCK_${i}@@`, () => block);
       });
 
       return html;
@@ -1283,7 +1317,7 @@
       const head = [
         '=== HomeDroid Gemini session log ===',
         `Exported:    ${new Date().toISOString()}`,
-        `Page:        ${location.protocol}//${location.host}${location.pathname}`,
+        `Page:        ${location.protocol}//${location.host || '(local file)'}`,
         `User agent:  ${navigator.userAgent}`,
         `Online:      ${navigator.onLine}   Language: ${navigator.language}   Timezone: ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
         `Connection:  type=${conn.effectiveType || '?'} downlink=${conn.downlink ?? '?'}Mbps rtt=${conn.rtt ?? '?'}ms saveData=${conn.saveData ?? '?'}`,
@@ -1326,11 +1360,14 @@
     document.addEventListener('visibilitychange', () => logEvent('INFO', `page ${document.hidden ? 'hidden (backgrounded)' : 'visible again'}`));
 
     // ---------- Attachments (photos & videos) ----------
-    const MAX_IMAGE_DIM = 1600;                      // photos are downscaled to this
-    const MAX_DIRECT_VIDEO_BYTES = 15 * 1024 * 1024; // larger videos are sent as sampled frames
+    const MAX_IMAGE_DIM = 1280;                      // photos are downscaled to this
+    const MAX_IMAGE_BYTES = 600 * 1024;              // and re-compressed to about this size
+    const MAX_REQUEST_BYTES = 5 * 1024 * 1024 - 64 * 1024; // keep in step with the server's MAX_BODY_MB (5)
+    const HISTORY_IMAGE_BUDGET = 2.5 * 1024 * 1024;  // image data kept from earlier messages
+    const MAX_DIRECT_VIDEO_BYTES = 3 * 1024 * 1024;  // larger videos are sent as sampled frames
     const MAX_VIDEO_BYTES = 500 * 1024 * 1024;       // hard cap for attaching
     const VIDEO_FRAME_COUNT = 10;
-    const MAX_ATTACHMENTS = 6;
+    const MAX_ATTACHMENTS = 4;
 
     let pendingAttachments = [];      // { id, kind, name, mime, blob, url, busy }
     let renderedMediaUrls = [];
@@ -1415,19 +1452,26 @@
           i.src = url;
         });
         const w = img.naturalWidth, h = img.naturalHeight;
-        const scale = Math.min(1, MAX_IMAGE_DIM / Math.max(w, h));
-        if (scale === 1 && file.size <= 1.5 * 1024 * 1024 && /^image\/(jpeg|png|webp)$/.test(file.type)) {
+        if (Math.max(w, h) <= MAX_IMAGE_DIM && file.size <= MAX_IMAGE_BYTES && /^image\/(jpeg|png|webp)$/.test(file.type)) {
           return file;
         }
-        const c = document.createElement('canvas');
-        c.width = Math.max(1, Math.round(w * scale));
-        c.height = Math.max(1, Math.round(h * scale));
-        const ctx = c.getContext('2d');
-        ctx.fillStyle = '#fff';
-        ctx.fillRect(0, 0, c.width, c.height);
-        ctx.drawImage(img, 0, 0, c.width, c.height);
-        const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
-        if (!blob) throw new Error('could not compress image');
+        let dim = MAX_IMAGE_DIM, q = 0.82, blob = null;
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const scale = Math.min(1, dim / Math.max(w, h));
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(w * scale));
+          c.height = Math.max(1, Math.round(h * scale));
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          blob = await new Promise(r => c.toBlob(r, 'image/jpeg', q));
+          c.width = c.height = 0;
+          if (!blob) throw new Error('could not compress image');
+          if (blob.size <= MAX_IMAGE_BYTES) break;
+          dim = Math.round(dim * 0.75);
+          q = Math.max(0.5, q - 0.1);
+        }
         return blob;
       } finally {
         URL.revokeObjectURL(url);
@@ -1447,7 +1491,7 @@
           v.onerror = () => reject(new Error('this browser cannot decode that video'));
         });
         const dur = isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
-        const scale = Math.min(1, 1024 / Math.max(v.videoWidth || 1, v.videoHeight || 1));
+        const scale = Math.min(1, 896 / Math.max(v.videoWidth || 1, v.videoHeight || 1));
         const c = document.createElement('canvas');
         c.width = Math.max(1, Math.round((v.videoWidth || 640) * scale));
         c.height = Math.max(1, Math.round((v.videoHeight || 360) * scale));
@@ -1462,7 +1506,7 @@
             v.currentTime = t;
           });
           ctx.drawImage(v, 0, 0, c.width, c.height);
-          frames.push(c.toDataURL('image/jpeg', 0.8));
+          frames.push(c.toDataURL('image/jpeg', 0.7));
           if (onProgress) onProgress(i + 1, n);
         }
         return { frames, duration: dur };
@@ -1631,6 +1675,21 @@
       let usedDirectVideo = false;
       let directBudget = MAX_DIRECT_VIDEO_BYTES;
 
+      const blobs = new Map();
+      const keepImg = new Set();
+      let histUsed = 0;
+      for (let i = msgs.length - 1; i >= 0; i--) {
+        for (const a of (msgs[i].attachments || [])) {
+          if (a.kind !== 'image') continue;
+          const blob = await getMedia(a.id);
+          if (!blob) continue;
+          blobs.set(a.id, blob);
+          const cost = Math.ceil(blob.size * 4 / 3);
+          if (i === msgs.length - 1) keepImg.add(a.id);
+          else if (histUsed + cost <= HISTORY_IMAGE_BUDGET) { keepImg.add(a.id); histUsed += cost; }
+        }
+      }
+
       for (let i = 0; i < msgs.length; i++) {
         const m = msgs[i];
         if (!m.attachments || !m.attachments.length) {
@@ -1640,9 +1699,11 @@
         const parts = [];
         if (m.content) parts.push({ type: 'text', text: m.content });
         for (const a of m.attachments) {
-          const blob = await getMedia(a.id);
+          const blob = blobs.get(a.id) || await getMedia(a.id);
           if (!blob) {
             parts.push({ type: 'text', text: `[${a.kind} "${a.name}" is no longer available]` });
+          } else if (a.kind === 'image' && !keepImg.has(a.id)) {
+            parts.push({ type: 'text', text: `[Earlier photo "${a.name}" omitted to keep the request small]` });
           } else if (a.kind === 'image') {
             onStatus(`Encoding photo "${a.name}" (${formatBytes(blob.size)})`);
             parts.push({ type: 'image_url', image_url: { url: await blobToDataURL(blob) } });
@@ -1696,16 +1757,21 @@
     function serverRoot() {
       return new URL(BASE_URL).origin;
     }
+    function errText(data, status) {
+      const e = data && data.error;
+      return (e && (e.message || (typeof e === 'string' ? e : ''))) || `HTTP ${status}`;
+    }
     function authHeaders() {
       return { 'ngrok-skip-browser-warning': 'true', ...(settings.apiKey ? { Authorization: `Bearer ${settings.apiKey}` } : {}) };
     }
 
     async function checkForUpdate(manual) {
+      if (!settings.apiKey) { updateLabel.textContent = 'Check for updates'; return; }
       updateLabel.textContent = 'Checking for updates...';
       try {
         const res = await fetch(`${serverRoot()}/update/check${manual ? '?force=1' : ''}`, { headers: authHeaders() });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        if (!res.ok || !data.ok) throw new Error(errText(data, res.status));
         updateCheckBtn.title = `${data.repo} - latest ${data.latest_short}`;
         logEvent('INFO', `update check: up_to_date=${data.up_to_date} latest=${data.latest_short}`);
         if (data.up_to_date) {
@@ -1731,7 +1797,7 @@
       try {
         const res = await fetch(`${serverRoot()}/update/download`, { method: 'POST', headers: authHeaders() });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        if (!res.ok || !data.ok) throw new Error(errText(data, res.status));
         updateBtn.textContent = 'Updated - reloading...';
         setTimeout(() => location.reload(), 800);
       } catch (err) {
@@ -1890,6 +1956,8 @@
       }
       const atts = pendingAttachments.slice();
       if (!text && !atts.length) return;
+      if (!noticeAcknowledged()) { showNotice(); return; }
+      if (!settings.apiKey) { openSettings(); showAttachNote('Enter your access key in Settings first.'); return; }
       const isLive = isLiveModel(settings.model);
       if (isLive && settings.speak) { stopAudio(); ensureAudio(); } // must run inside the click/keypress
 
@@ -1984,6 +2052,7 @@
             ...(isLive ? { live: { audio: !!settings.speak, ...(settings.thinkingLevel ? { thinking_level: settings.thinkingLevel } : {}) } } : {})
           });
           lastBodyBytes = bodyStr.length;
+          if (lastBodyBytes > MAX_REQUEST_BYTES) throw new Error('REQUEST_TOO_LARGE');
           logEvent('INFO', `req#${reqId} +${since()} POST ${target} body=${formatBytes(lastBodyBytes)} messages=${msgs.length} directVideo=${built.usedDirectVideo}`);
           return fetch(target, {
             method: 'POST',
@@ -2032,8 +2101,13 @@
 
         if (!response.ok) {
           const errBody = await response.text();
-          logEvent('ERROR', `req#${reqId} +${since()} HTTP ${response.status}: ${errBody.slice(0, 500)}`);
-          throw new Error(`HTTP ${response.status}: ${errBody || response.statusText}`);
+          let errType = '', errMsg = '';
+          try { const j = JSON.parse(errBody); errType = String((j.error && j.error.type) || ''); errMsg = String((j.error && j.error.message) || ''); } catch (_) {}
+          logEvent('ERROR', `req#${reqId} +${since()} HTTP ${response.status} type=${errType || 'unknown'}`);
+          const httpErr = new Error(`HTTP ${response.status}: ${errMsg || response.statusText || 'request failed'}`);
+          httpErr.errType = errType;
+          httpErr.userMsg = errMsg;
+          throw httpErr;
         }
 
         showStep(3, isLive ? 'Live session ready - waiting for the first words of the reply' : 'Server connected - waiting for the first words of the reply');
@@ -2098,8 +2172,14 @@
           assistantMsg.isError = true;
           if (/^Live error:/.test(err.message)) {
             assistantMsg.content = `**Gemini Live error:** ${err.message.replace(/^Live error:\s*/, '')}`;
+          } else if (err.message === 'REQUEST_TOO_LARGE' || /^HTTP 413\b/.test(err.message)) {
+            assistantMsg.content = `**Message too large**\n\nThis message and its photos are bigger than the server accepts (about ${formatBytes(MAX_REQUEST_BYTES)}). Remove some photos or start a new chat, then resend.`;
+          } else if (/^HTTP 401\b/.test(err.message)) {
+            assistantMsg.content = `**Access key problem (401)**\n\nYour access key is missing, wrong, or has been disabled. Open **Settings** and enter the key you were given.`;
+          } else if (/^HTTP 429\b/.test(err.message) && /^rate_limit_/.test(err.errType || '')) {
+            assistantMsg.content = `**Limit reached (429)**\n\n${err.userMsg || 'You have reached the limit for your access key.'}`;
           } else if (/^HTTP 429\b/.test(err.message)) {
-            assistantMsg.content = `**Rate limit reached (429)**\n\nGoogle says a usage limit was hit (on the free tier that is requests per minute or per day, or tokens per minute). Wait a bit and resend, or turn on billing for a higher limit.\n\n*Details: ${err.message}*`;
+            assistantMsg.content = `**Rate limit reached (429)**\n\nGemini is rate-limiting the server right now. Wait a bit and resend.\n\n*Details: ${err.message}*`;
           } else if (/^HTTP 503\b/.test(err.message)) {
             assistantMsg.content = `**Error 503 - API traffic error**\n\nThe API is receiving too much traffic right now. This isn't a problem with your message or your setup - please **resend your message**.\n\n*Details: ${err.message}*`;
           } else {
@@ -2124,9 +2204,21 @@
     }
 
     // Init
-    logEvent('INFO', `page loaded: ${location.protocol}//${location.host}${location.pathname} baseUrl=${settings.baseUrl} model=${settings.model} online=${navigator.onLine}`);
+    logEvent('INFO', `page loaded: ${location.protocol}//${location.host || '(local file)'} baseUrl=${settings.baseUrl} model=${settings.model} online=${navigator.onLine}`);
     renderChatList();
     renderMessages();
+
+    // ---------- Notice (shown on first visit; reopen with "Read notice" under the message box) ----------
+    const NOTICE_KEY = 'hd_gemini_notice_ack_v1';
+    function noticeAcknowledged() { try { return !!localStorage.getItem(NOTICE_KEY); } catch (_) { return false; } }
+    function showNotice() { noticeModal.classList.add('open'); }
+    noticeLink.addEventListener('click', showNotice);
+    noticeAckBtn.addEventListener('click', () => {
+      try { localStorage.setItem(NOTICE_KEY, String(Date.now())); } catch (_) {}
+      noticeModal.classList.remove('open');
+      if (!settings.apiKey) openSettings();
+    });
+    if (!noticeAcknowledged()) showNotice(); else if (!settings.apiKey) openSettings();
   </script>
 </body>
 </html>
