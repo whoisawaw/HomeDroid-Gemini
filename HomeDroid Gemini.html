@@ -963,7 +963,7 @@
         </button>
         <div class="brand-title">
           Gemini
-          <span class="model-pill" id="activeModelPill" title="Click to configure endpoint">local-model</span>
+          <span class="model-pill" id="activeModelPill" title="Settings">gemini-4-live</span>
         </div>
       </div>
       <div class="topbar-right">
@@ -1029,24 +1029,7 @@
   <!-- Settings Modal -->
   <div class="modal-backdrop" id="settingsModal">
     <div class="modal">
-      <h2>Endpoint Settings</h2>
-      <div class="field">
-        <label for="baseUrlInput">API Base URL (e.g. /v1 or http://192.168.1.50:8090/v1)</label>
-        <input type="text" id="baseUrlInput" placeholder="/v1" />
-      </div>
-      <div class="field">
-        <label for="modelInput">Model ID</label>
-        <div class="inline-row">
-          <input type="text" id="modelInput" placeholder="local-model" />
-          <button type="button" class="btn-secondary" id="fetchModelsBtn">Detect</button>
-          <button type="button" class="btn-secondary" id="useLiveBtn" title="Fill in gemini-4-live">Gemini 4 Live</button>
-        </div>
-        <div class="status-text" id="modelStatus"></div>
-      </div>
-      <div class="field">
-        <label for="apiKeyInput">API Key (optional for llama.cpp)</label>
-        <input type="password" id="apiKeyInput" placeholder="sk-no-key-required" />
-      </div>
+      <h2>Settings</h2>
       <div class="field">
         <label><input type="checkbox" id="speakInput" style="width:auto;margin-right:8px;vertical-align:middle;"> Speak replies aloud (Gemini Live models only)</label>
       </div>
@@ -1077,16 +1060,23 @@
       THEME: 'hd_gemini_theme_v1'
     };
 
+    // Locked connection details - not configurable in the UI.
+    const BASE_URL = 'https://oncoming-pessimist-reverence.ngrok-free.dev/v1';
+    const MODEL = 'gemini-4-live';
+    const ACCESS_TOKEN = ''; // only needed if the server has ACCESS_TOKEN set; put the same value here
+
     const defaultSettings = {
-      baseUrl: '/v1',
-      model: 'gemini-4-live',
-      apiKey: 'sk-no-key-required',
+      baseUrl: BASE_URL,
+      model: MODEL,
+      apiKey: ACCESS_TOKEN,
       speak: false,
       thinkingLevel: '',
       systemPrompt: 'You are a helpful, clear, and concise AI assistant.'
     };
 
-    let settings = { ...defaultSettings, ...JSON.parse(localStorage.getItem(STORAGE_KEYS.SETTINGS) || '{}') };
+    let savedSettings = {};
+    try { savedSettings = JSON.parse(localStorage.getItem(STORAGE_KEYS.SETTINGS) || '{}') || {}; } catch (_) {}
+    let settings = { ...defaultSettings, ...savedSettings, baseUrl: BASE_URL, model: MODEL, apiKey: ACCESS_TOKEN };
     let chats = JSON.parse(localStorage.getItem(STORAGE_KEYS.CHATS) || '[]');
     let currentChatId = null;
     let abortController = null;
@@ -1122,15 +1112,9 @@
     const openSettingsBtn = document.getElementById('openSettingsBtn');
     const closeSettingsBtn = document.getElementById('closeSettingsBtn');
     const saveSettingsBtn = document.getElementById('saveSettingsBtn');
-    const fetchModelsBtn = document.getElementById('fetchModelsBtn');
-    const baseUrlInput = document.getElementById('baseUrlInput');
-    const modelInput = document.getElementById('modelInput');
-    const apiKeyInput = document.getElementById('apiKeyInput');
     const systemPromptInput = document.getElementById('systemPromptInput');
     const speakInput = document.getElementById('speakInput');
     const thinkingInput = document.getElementById('thinkingInput');
-    const useLiveBtn = document.getElementById('useLiveBtn');
-    const modelStatus = document.getElementById('modelStatus');
 
     // Theme setup
     function applyTheme(theme) {
@@ -1163,13 +1147,9 @@
 
     // Settings Modal
     function openSettings() {
-      baseUrlInput.value = settings.baseUrl;
-      modelInput.value = settings.model;
-      apiKeyInput.value = settings.apiKey;
       systemPromptInput.value = settings.systemPrompt;
       speakInput.checked = !!settings.speak;
       thinkingInput.value = settings.thinkingLevel || '';
-      modelStatus.textContent = '';
       settingsModal.classList.add('open');
     }
     openSettingsBtn.addEventListener('click', openSettings);
@@ -1180,43 +1160,13 @@
     });
 
     saveSettingsBtn.addEventListener('click', () => {
-      settings.baseUrl = baseUrlInput.value.trim().replace(/\/+$/, '') || '/v1';
-      settings.model = modelInput.value.trim() || 'local-model';
-      settings.apiKey = apiKeyInput.value.trim();
       settings.systemPrompt = systemPromptInput.value.trim();
       settings.speak = speakInput.checked;
       settings.thinkingLevel = thinkingInput.value;
       if (!settings.speak) stopAudio();
       localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
-      activeModelPill.textContent = settings.model;
-      logEvent('INFO', `settings saved: baseUrl=${settings.baseUrl} model=${settings.model} apiKey=${settings.apiKey ? 'set' : 'empty'}`);
+      logEvent('INFO', 'settings saved');
       settingsModal.classList.remove('open');
-    });
-
-    useLiveBtn.addEventListener('click', () => {
-      modelInput.value = 'gemini-4-live';
-      modelStatus.textContent = 'Gemini 4 Live selected. Save to apply.';
-    });
-
-    fetchModelsBtn.addEventListener('click', async () => {
-      const base = (baseUrlInput.value.trim().replace(/\/+$/, '') || '/v1');
-      modelStatus.textContent = 'Querying /models...';
-      try {
-        const res = await fetch(`${base}/models`, {
-          headers: apiKeyInput.value ? { Authorization: `Bearer ${apiKeyInput.value}` } : {}
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        const firstModel = data?.data?.[0]?.id;
-        if (firstModel) {
-          modelInput.value = firstModel;
-          modelStatus.textContent = `Detected: ${firstModel}`;
-        } else {
-          modelStatus.textContent = 'Connected, but no model IDs returned.';
-        }
-      } catch (err) {
-        modelStatus.textContent = `Could not fetch models (${err.message}).`;
-      }
     });
 
     activeModelPill.textContent = settings.model;
@@ -1744,10 +1694,10 @@
 
     // ---------- Update checker ----------
     function serverRoot() {
-      try { return new URL(settings.baseUrl, location.href).origin; } catch (_) { return location.origin; }
+      return new URL(BASE_URL).origin;
     }
     function authHeaders() {
-      return settings.apiKey ? { Authorization: `Bearer ${settings.apiKey}` } : {};
+      return { 'ngrok-skip-browser-warning': 'true', ...(settings.apiKey ? { Authorization: `Bearer ${settings.apiKey}` } : {}) };
     }
 
     async function checkForUpdate(manual) {
@@ -2039,7 +1989,7 @@
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              ...(settings.apiKey ? { Authorization: `Bearer ${settings.apiKey}` } : {})
+              ...authHeaders()
             },
             body: bodyStr,
             signal: abortController.signal
@@ -2149,17 +2099,15 @@
           if (/^Live error:/.test(err.message)) {
             assistantMsg.content = `**Gemini Live error:** ${err.message.replace(/^Live error:\s*/, '')}`;
           } else if (/^HTTP 429\b/.test(err.message)) {
-            assistantMsg.content = `**Rate limit reached (429)**\n\nGoogle says a usage limit was hit (on the free tier that is requests per minute or per day, or tokens per minute). Wait a bit and resend, switch to another model in **Settings**, or turn on billing for a higher limit.\n\n*Details: ${err.message}*`;
+            assistantMsg.content = `**Rate limit reached (429)**\n\nGoogle says a usage limit was hit (on the free tier that is requests per minute or per day, or tokens per minute). Wait a bit and resend, or turn on billing for a higher limit.\n\n*Details: ${err.message}*`;
           } else if (/^HTTP 503\b/.test(err.message)) {
             assistantMsg.content = `**Error 503 - API traffic error**\n\nThe API is receiving too much traffic right now. This isn't a problem with your message or your setup - please **resend your message**.\n\n*Details: ${err.message}*`;
           } else {
             let target = settings.baseUrl + '/chat/completions';
             try { target = new URL(target, location.href).href; } catch (_) {}
-            let hint = `Check that HomeDroid's AI server is running and verify the Base URL in **Settings**.`;
-            if (!/^https?:$/.test(location.protocol) && !/^https?:\/\//i.test(settings.baseUrl)) {
-              hint = `This page was opened as a **local file** (${location.protocol}//...), so a relative Base URL like \`${settings.baseUrl}\` can't work. Either set the Base URL in **Settings** to the full address (for example \`https://your-tunnel-address/v1\`), or open the page from your server's address instead of the saved file.`;
-            } else if (/failed to fetch|networkerror|load failed/i.test(err.message)) {
-              hint = `The browser couldn't get a response. Possible causes: the server or tunnel isn't running, the address is wrong, or a Cloudflare error page (502/1033) was returned. Try opening \`${new URL('/health', target).href}\` in a new tab - it should show \`{"ok": true...}\`.`;
+            let hint = `Check that HomeDroid's AI server and the ngrok tunnel are running.`;
+            if (/failed to fetch|networkerror|load failed/i.test(err.message)) {
+              hint = `The browser couldn't get a response. Possible causes: the server or ngrok tunnel isn't running, or the phone is offline. Try opening \`${new URL('/health', target).href}\` in a new tab - it should show \`{"ok": true...}\`.`;
             }
             assistantMsg.content = `**Connection Error:** ${err.message}\n\nTried to reach: \`${target}\`\n\n${hint}`;
           }
