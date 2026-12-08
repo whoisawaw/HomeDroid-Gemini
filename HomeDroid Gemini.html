@@ -731,20 +731,6 @@
       border-radius: 10px;
     }
 
-    .update-pill {
-      display: none;
-      align-items: center;
-      background-color: var(--accent-blue);
-      color: #131314;
-      border: none;
-      border-radius: 16px;
-      padding: 6px 12px;
-      font-size: 13px;
-      font-weight: 500;
-      cursor: pointer;
-      margin-right: 12px;
-    }
-
     /* Step status */
     .step-status {
       display: flex;
@@ -938,13 +924,6 @@
         </svg>
         <span>Export log</span>
       </button>
-      <button class="sidebar-footer-btn" id="updateCheckBtn">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <polyline points="23 4 23 10 17 10"></polyline>
-          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
-        </svg>
-        <span id="updateLabel">Check for updates</span>
-      </button>
       <button class="sidebar-footer-btn" id="openSettingsBtn">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="12" cy="12" r="3"></circle>
@@ -972,7 +951,6 @@
         </div>
       </div>
       <div class="topbar-right">
-        <button class="update-pill" id="updateBtn" type="button"></button>
         <div class="avatar" title="HomeDroid Local Node">G</div>
       </div>
     </header>
@@ -1053,7 +1031,7 @@
     <div class="modal">
       <h2>Settings</h2>
       <div class="field">
-        <label for="accessKeyInput">Access key (given to you by the project owner)</label>
+        <label for="accessKeyInput">Access key (the one you were given)</label>
         <input type="password" id="accessKeyInput" autocomplete="off" spellcheck="false" />
       </div>
       <div class="field">
@@ -1127,9 +1105,6 @@
     const attachStrip = document.getElementById('attachStrip');
     const attachNote = document.getElementById('attachNote');
     const composerBox = document.getElementById('composerBox');
-    const updateBtn = document.getElementById('updateBtn');
-    const updateCheckBtn = document.getElementById('updateCheckBtn');
-    const updateLabel = document.getElementById('updateLabel');
     const exportLogBtn = document.getElementById('exportLogBtn');
 
     // Modal elements
@@ -1197,7 +1172,6 @@
       if (!settings.speak) stopAudio();
       localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
       logEvent('INFO', 'settings saved');
-      if (settings.apiKey) checkForUpdate(false);
       settingsModal.classList.remove('open');
     });
 
@@ -1753,63 +1727,9 @@
       });
     }
 
-    // ---------- Update checker ----------
-    function serverRoot() {
-      return new URL(BASE_URL).origin;
-    }
-    function errText(data, status) {
-      const e = data && data.error;
-      return (e && (e.message || (typeof e === 'string' ? e : ''))) || `HTTP ${status}`;
-    }
     function authHeaders() {
       return { 'ngrok-skip-browser-warning': 'true', ...(settings.apiKey ? { Authorization: `Bearer ${settings.apiKey}` } : {}) };
     }
-
-    async function checkForUpdate(manual) {
-      if (!settings.apiKey) { updateLabel.textContent = 'Check for updates'; return; }
-      updateLabel.textContent = 'Checking for updates...';
-      try {
-        const res = await fetch(`${serverRoot()}/update/check${manual ? '?force=1' : ''}`, { headers: authHeaders() });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.ok) throw new Error(errText(data, res.status));
-        updateCheckBtn.title = `${data.repo} - latest ${data.latest_short}`;
-        logEvent('INFO', `update check: up_to_date=${data.up_to_date} latest=${data.latest_short}`);
-        if (data.up_to_date) {
-          updateLabel.textContent = 'Up to date';
-          updateBtn.style.display = 'none';
-        } else {
-          updateLabel.textContent = 'Update available';
-          updateBtn.textContent = `Update available (${data.latest_short})`;
-          updateBtn.title = data.latest_message || '';
-          updateBtn.style.display = 'inline-flex';
-        }
-      } catch (err) {
-        logEvent('WARN', `update check failed: ${err.message}`);
-        updateLabel.textContent = manual ? 'Update check failed' : 'Check for updates';
-        updateCheckBtn.title = err.message;
-      }
-    }
-
-    async function downloadUpdate() {
-      if (!confirm('Download the newest HomeDroid Gemini.html from GitHub?\n\nYour current file is kept as a .bak backup.')) return;
-      updateBtn.disabled = true;
-      updateBtn.textContent = 'Updating...';
-      try {
-        const res = await fetch(`${serverRoot()}/update/download`, { method: 'POST', headers: authHeaders() });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.ok) throw new Error(errText(data, res.status));
-        updateBtn.textContent = 'Updated - reloading...';
-        setTimeout(() => location.reload(), 800);
-      } catch (err) {
-        updateBtn.disabled = false;
-        updateBtn.textContent = 'Update failed - retry';
-        updateBtn.title = err.message;
-      }
-    }
-
-    updateCheckBtn.addEventListener('click', () => checkForUpdate(true));
-    updateBtn.addEventListener('click', downloadUpdate);
-    setTimeout(() => checkForUpdate(false), 1500);
 
     // Chat State Management
     function saveChats() {
